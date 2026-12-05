@@ -1,18 +1,9 @@
 {
   $schema: "https://docs.renovatebot.com/renovate-schema.json",
-  // One daily PR for the whole project, `chore(deps): update dependencies`: the catch-all rule below groups every
-  // manager's updates, major ones included (separateMajorMinor). config:recommended finds the package files itself:
+  // The base comes from the shared preset in nvorkinn/.github (default.json), pinned to a release so new releases
+  // arrive as Renovate PRs: config:recommended, semantic commits, a daily schedule in Europe/London and one grouped
+  // `chore(deps): update dependencies` PR, major updates included. config:recommended finds the package files itself:
   // the workflows' actions and the Python version firmware.yml sets up. vendor/ (the countdown-api submodule) is left
-  // out.
-  extends: ["config:recommended", ":semanticCommits", "schedule:daily"],
-  separateMajorMinor: false,
-  packageRules: [
-    {
-      matchPackageNames: ["*"],
-      groupName: "dependencies",
-      groupSlug: "dependencies",
-      semanticCommitType: "chore",
-      semanticCommitScope: "deps",
-    },
-  ],
+  // out. This file adds nothing beyond the preset.
+  extends: ["github>nvorkinn/.github#v1.8.0"],
 }
