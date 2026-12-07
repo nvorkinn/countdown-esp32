@@ -16,6 +16,10 @@ whose generated C++ headers the firmware builds with. Clone with `--recurse-subm
 git submodule update --init
 ```
 
+Every push to countdown-api's main starts the [Bump countdown-api](.github/workflows/bump-countdown-api.yml) workflow,
+which points the submodule at that main on the branch `chore/bump-countdown-api` and opens a PR for it, or updates the
+one already open. It needs the `COUNTDOWN_API_BUMP_TOKEN` secret: see the top of the workflow.
+
 PlatformIO is installed from pip:
 
 ```sh
