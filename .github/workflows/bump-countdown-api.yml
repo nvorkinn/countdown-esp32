@@ -1,0 +1,102 @@
+name: Bump countdown-api
+
+# Points the vendor/countdown-api submodule at countdown-api's main. countdown-api's "Dispatch submodule bumps" workflow
+# sends a `countdown-api-main` repository_dispatch here on every push to its main; "Run workflow" does the same by hand.
+# The bump goes on one fixed branch, chore/bump-countdown-api, rebuilt from main each time, with one PR for it: the
+# first run opens the PR and later runs update it. When main already points at countdown-api's main, an open bump PR
+# is closed.
+#
+# Pushing the branch and opening the PR use the COUNTDOWN_API_BUMP_TOKEN secret, a fine-grained PAT with Contents and
+# Pull requests read and write on this repository (the same PAT countdown-api dispatches with). The workflow's own
+# token would do, but a push or PR made with it starts no workflows, so the PR would never get its checks.
+on:
+  repository_dispatch:
+    types: [countdown-api-main]
+  workflow_dispatch:
+
+permissions: {}
+
+# One bump at a time; a newer dispatch waits rather than racing the first for the branch.
+concurrency:
+  group: bump-countdown-api
+  cancel-in-progress: false
+
+env:
+  BRANCH: chore/bump-countdown-api
+  SUBMODULE: vendor/countdown-api
+
+jobs:
+  bump:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check the token
+        env:
+          GH_TOKEN: ${{ secrets.COUNTDOWN_API_BUMP_TOKEN }}
+        run: |
+          if [ -z "$GH_TOKEN" ]; then
+            echo "::error::Set the COUNTDOWN_API_BUMP_TOKEN secret (see the top of this workflow)."
+            exit 1
+          fi
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          token: ${{ secrets.COUNTDOWN_API_BUMP_TOKEN }}
+          submodules: true
+
+      - name: Point the submodule at countdown-api's main
+        id: bump
+        env:
+          DISPATCHED_SHA: ${{ github.event.client_payload.sha }}
+        run: |
+          # Main's head, not the dispatched SHA, so dispatches that arrive out of order still end on the newest main.
+          echo "Dispatched for countdown-api ${DISPATCHED_SHA:-(none, run by hand)}"
+          old=$(git -C "$SUBMODULE" rev-parse HEAD)
+          git -C "$SUBMODULE" fetch --quiet origin main
+          git -C "$SUBMODULE" checkout --quiet FETCH_HEAD
+          new=$(git -C "$SUBMODULE" rev-parse HEAD)
+          echo "old=$old" >> "$GITHUB_OUTPUT"
+          echo "new=$new" >> "$GITHUB_OUTPUT"
+          if [ "$old" = "$new" ]; then
+            echo "main already points $SUBMODULE at countdown-api's main ($new)."
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Close the open bump PR
+        if: steps.bump.outputs.changed == 'false'
+        env:
+          GH_TOKEN: ${{ secrets.COUNTDOWN_API_BUMP_TOKEN }}
+        run: |
+          pr=$(gh pr list --head "$BRANCH" --state open --json number --jq '.[0].number // empty')
+          if [ -n "$pr" ]; then
+            gh pr close "$pr" --delete-branch --comment "main already points $SUBMODULE at countdown-api's main."
+          fi
+
+      - name: Push the bump and open or update its PR
+        if: steps.bump.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.COUNTDOWN_API_BUMP_TOKEN }}
+          OLD: ${{ steps.bump.outputs.old }}
+          NEW: ${{ steps.bump.outputs.new }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898729+github-actions[bot]@users.noreply.github.com"
+          git switch --quiet -C "$BRANCH"
+          git add "$SUBMODULE"
+          git commit --quiet -m "chore(deps): bump countdown-api to ${NEW:0:7}"
+          # The branch belongs to this workflow and is rebuilt from main on every run, so it is force-pushed.
+          git push --force origin "$BRANCH"
+
+          body="Points \`$SUBMODULE\` at countdown-api's main: [${OLD:0:7}...${NEW:0:7}](https://github.com/nvorkinn/countdown-api/compare/$OLD...$NEW).
+
+          Opened by the [Bump countdown-api]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/workflows/bump-countdown-api.yml) workflow, which updates this PR on every push to countdown-api's main."
+          title="chore(deps): bump countdown-api to ${NEW:0:7}"
+          pr=$(gh pr list --head "$BRANCH" --state open --json number --jq '.[0].number // empty')
+          if [ -n "$pr" ]; then
+            gh pr edit "$pr" --title "$title" --body "$body"
+          else
+            gh pr create --base main --head "$BRANCH" --title "$title" --body "$body"
+          fi
