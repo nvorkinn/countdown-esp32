@@ -5,5 +5,5 @@
   // `chore(deps): update dependencies` PR, major updates included. config:recommended finds the package files itself:
   // the workflows' actions and the Python version firmware.yml sets up. vendor/ (the countdown-api submodule) is left
   // out. This file adds nothing beyond the preset.
-  extends: ["github>nvorkinn/.github#v1.9.0"],
+  extends: ["github>nvorkinn/.github#v1.10.0"],
 }
