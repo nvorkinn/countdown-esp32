@@ -29,8 +29,10 @@ jobs:
         with:
           path: |
             ~/.cache/pip
-            ~/.platformio/.cache
-          key: ${{ runner.os }}-pio-native-${{ hashFiles('platformio.ini') }}
+            ~/.platformio/packages
+            ~/.platformio/platforms
+          key: ${{ runner.os }}-pio-pkgs-native-${{ hashFiles('platformio.ini') }}
+          restore-keys: ${{ runner.os }}-pio-pkgs-native-
 
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
@@ -85,8 +87,11 @@ jobs:
         with:
           path: |
             ~/.cache/pip
-            ~/.platformio/.cache
-          key: ${{ runner.os }}-pio-${{ hashFiles('platformio.ini') }}
+            ~/.platformio/packages
+            ~/.platformio/platforms
+          key: ${{ runner.os }}-pio-pkgs-esp32-${{ hashFiles('platformio.ini') }}
+          # An edit to platformio.ini restores the previous packages, so pio installs only what changed.
+          restore-keys: ${{ runner.os }}-pio-pkgs-esp32-
 
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
