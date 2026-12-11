@@ -4,7 +4,8 @@ name: Bump countdown-api
 # sends a `countdown-api-main` repository_dispatch here on every push to its main; "Run workflow" does the same by hand.
 # The bump goes on one fixed branch, chore/bump-countdown-api, rebuilt from main each time, with one PR for it: the
 # first run opens the PR and later runs update it. When main already points at countdown-api's main, an open bump PR
-# is closed.
+# is closed. The PR's description is written only when the PR is opened; later runs set its title and list what they
+# moved in a PR comment, leaving the description, and anything written into it by hand, as it is.
 #
 # Pushing the branch and opening the PR use the COUNTDOWN_API_BUMP_TOKEN secret, a fine-grained PAT with Contents and
 # Pull requests read and write on this repository (the same PAT countdown-api dispatches with). The workflow's own
@@ -84,6 +85,8 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898729+github-actions[bot]@users.noreply.github.com"
+          # What the branch pointed at before this run, for the comment that says what the run brought.
+          before=$(gh api "repos/$GITHUB_REPOSITORY/contents/$SUBMODULE?ref=$BRANCH" --jq .sha 2>/dev/null || true)
           git switch --quiet -C "$BRANCH"
           git add "$SUBMODULE"
           git commit --quiet -m "chore(deps): bump countdown-api to ${NEW:0:7}"
@@ -92,11 +95,17 @@ jobs:
 
           body="Points \`$SUBMODULE\` at countdown-api's main: [${OLD:0:7}...${NEW:0:7}](https://github.com/nvorkinn/countdown-api/compare/$OLD...$NEW).
 
-          Opened by the [Bump countdown-api]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/workflows/bump-countdown-api.yml) workflow, which updates this PR on every push to countdown-api's main."
+          Opened by the [Bump countdown-api]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/workflows/bump-countdown-api.yml) workflow, which moves this PR on with every push to countdown-api's main and says so in a comment. It writes this description only when it opens the PR, so edit it freely."
           title="chore(deps): bump countdown-api to ${NEW:0:7}"
           pr=$(gh pr list --head "$BRANCH" --state open --json number --jq '.[0].number // empty')
           if [ -n "$pr" ]; then
-            gh pr edit "$pr" --title "$title" --body "$body"
+            # The description is written once, when the PR is opened, and is then the PR's own to edit: a later run
+            # sets the title and says what it moved in a comment, if it moved the pin at all.
+            gh pr edit "$pr" --title "$title"
+            if [ "$before" != "$NEW" ]; then
+              from="${before:-$OLD}"
+              gh pr comment "$pr" --body "Moved \`$SUBMODULE\` on to countdown-api's main: [${from:0:7}...${NEW:0:7}](https://github.com/nvorkinn/countdown-api/compare/$from...$NEW)."
+            fi
           else
             gh pr create --base main --head "$BRANCH" --title "$title" --body "$body"
           fi
